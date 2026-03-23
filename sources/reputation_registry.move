@@ -12,6 +12,14 @@ use sui::table::{Self, Table};
 use erc8004_sui::types;
 use erc8004_sui::identity_registry::IdentityRegistry;
 
+// === Error Codes ===
+
+const ESelfFeedback: u64 = 3;
+const EInvalidDecimals: u64 = 4;
+const EFeedbackNotFound: u64 = 5;
+const EAlreadyRevoked: u64 = 6;
+const ENotOwner: u64 = 1;
+
 // === Structs ===
 
 /// Composite key for looking up feedback by (agent_id, client).
@@ -114,8 +122,8 @@ public fun give_feedback(
 
     // Validate agent exists and caller is not the owner
     let owner = identity_registry.get_agent_owner(agent_id);
-    assert!(sender != owner, types::e_self_feedback());
-    assert!(value_decimals <= types::max_value_decimals(), types::e_invalid_decimals());
+    assert!(sender != owner, ESelfFeedback);
+    assert!(value_decimals <= types::max_value_decimals(), EInvalidDecimals);
 
     // Compute feedback index for this client
     let client_key = ClientKey { agent_id, client: sender };
@@ -173,7 +181,7 @@ public fun revoke_feedback(
     ctx: &mut TxContext,
 ) {
     let sender = ctx.sender();
-    assert!(registry.feedbacks.contains(agent_id), types::e_feedback_not_found());
+    assert!(registry.feedbacks.contains(agent_id), EFeedbackNotFound);
 
     let feedbacks = registry.feedbacks.borrow_mut(agent_id);
     let mut found = false;
@@ -183,7 +191,7 @@ public fun revoke_feedback(
     while (i < len) {
         let entry = &mut feedbacks[i];
         if (entry.client == sender && entry.feedback_index == feedback_index) {
-            assert!(!entry.is_revoked, types::e_already_revoked());
+            assert!(!entry.is_revoked, EAlreadyRevoked);
             entry.is_revoked = true;
             found = true;
             break
@@ -191,7 +199,7 @@ public fun revoke_feedback(
         i = i + 1;
     };
 
-    assert!(found, types::e_feedback_not_found());
+    assert!(found, EFeedbackNotFound);
 
     event::emit(FeedbackRevoked {
         agent_id,
@@ -213,7 +221,7 @@ public fun append_response(
 ) {
     let sender = ctx.sender();
     let owner = identity_registry.get_agent_owner(agent_id);
-    assert!(sender == owner, types::e_not_owner());
+    assert!(sender == owner, ENotOwner);
 
     event::emit(ResponseAppended {
         agent_id,
@@ -293,7 +301,7 @@ public fun read_feedback(
     client: address,
     feedback_index: u64,
 ): FeedbackEntry {
-    assert!(registry.feedbacks.contains(agent_id), types::e_feedback_not_found());
+    assert!(registry.feedbacks.contains(agent_id), EFeedbackNotFound);
 
     let feedbacks = registry.feedbacks.borrow(agent_id);
     let mut i = 0;
@@ -307,7 +315,7 @@ public fun read_feedback(
         i = i + 1;
     };
 
-    abort types::e_feedback_not_found()
+    abort EFeedbackNotFound
 }
 
 /// Get all unique client addresses that have given feedback to an agent.

@@ -12,6 +12,13 @@ use sui::clock::Clock;
 use erc8004_sui::types;
 use erc8004_sui::identity_registry::IdentityRegistry;
 
+// === Error Codes ===
+
+const ENotOwner: u64 = 1;
+const EInvalidResponse: u64 = 7;
+const ERequestNotFound: u64 = 8;
+const ENotValidator: u64 = 9;
+
 // === Structs ===
 
 /// A validation entry tracking the state of a validation request.
@@ -84,7 +91,7 @@ public fun validation_request(
 ) {
     let sender = ctx.sender();
     let owner = identity_registry.get_agent_owner(agent_id);
-    assert!(sender == owner, types::e_not_owner());
+    assert!(sender == owner, ENotOwner);
 
     // Create the validation entry (no response yet)
     let entry = ValidationEntry {
@@ -139,11 +146,11 @@ public fun validation_response(
 ) {
     let sender = ctx.sender();
 
-    assert!(registry.validations.contains(request_hash), types::e_request_not_found());
-    assert!(response <= types::max_response(), types::e_invalid_response());
+    assert!(registry.validations.contains(request_hash), ERequestNotFound);
+    assert!(response <= types::max_response(), EInvalidResponse);
 
     let entry = registry.validations.borrow_mut(request_hash);
-    assert!(entry.validator_address == sender, types::e_not_validator());
+    assert!(entry.validator_address == sender, ENotValidator);
 
     // Update the entry with the response
     entry.response = response;
@@ -172,7 +179,7 @@ public fun get_validation_status(
     registry: &ValidationRegistry,
     request_hash: vector<u8>,
 ): ValidationEntry {
-    assert!(registry.validations.contains(request_hash), types::e_request_not_found());
+    assert!(registry.validations.contains(request_hash), ERequestNotFound);
     *registry.validations.borrow(request_hash)
 }
 

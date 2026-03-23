@@ -11,6 +11,12 @@ use sui::table::{Self, Table};
 use sui::vec_map::{Self, VecMap};
 use erc8004_sui::types;
 
+// === Error Codes ===
+
+const EReservedKey: u64 = 10;
+const EMetadataMismatch: u64 = 11;
+const EInvalidAgentId: u64 = 2;
+
 // === Structs ===
 
 /// Shared singleton registry that tracks all registered agents.
@@ -89,7 +95,7 @@ public fun register(
     ctx: &mut TxContext,
 ) {
     let keys_len = metadata_keys.length();
-    assert!(keys_len == metadata_values.length(), types::e_metadata_mismatch());
+    assert!(keys_len == metadata_values.length(), EMetadataMismatch);
 
     let sender = ctx.sender();
     let agent_id = registry.next_agent_id;
@@ -101,7 +107,7 @@ public fun register(
     while (i < keys_len) {
         let key = metadata_keys[i];
         let key_bytes = key.into_bytes();
-        assert!(key_bytes != types::reserved_wallet_key(), types::e_reserved_key());
+        assert!(key_bytes != types::reserved_wallet_key(), EReservedKey);
         metadata.insert(key, metadata_values[i]);
         i = i + 1;
     };
@@ -158,7 +164,7 @@ public fun set_metadata(
     _ctx: &mut TxContext,
 ) {
     let key_bytes = key.into_bytes();
-    assert!(key_bytes != types::reserved_wallet_key(), types::e_reserved_key());
+    assert!(key_bytes != types::reserved_wallet_key(), EReservedKey);
 
     if (agent.metadata.contains(&key)) {
         *agent.metadata.get_mut(&key) = value;
@@ -228,7 +234,7 @@ public fun has_metadata(agent: &AgentIdentity, key: &String): bool {
 
 /// Get the owner address for an agent ID from the registry.
 public fun get_agent_owner(registry: &IdentityRegistry, agent_id: u64): address {
-    assert!(registry.agent_owners.contains(agent_id), types::e_invalid_agent_id());
+    assert!(registry.agent_owners.contains(agent_id), EInvalidAgentId);
     *registry.agent_owners.borrow(agent_id)
 }
 
