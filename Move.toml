@@ -1,0 +1,11 @@
+[package]
+name = "erc8004_sui"
+edition = "2024"
+license = "MIT"
+authors = ["Alexandre Mourot"]
+
+[dependencies]
+Sui = { git = "https://github.com/MystenLabs/sui.git", subdir = "crates/sui-framework/packages/sui-framework", rev = "framework/testnet" }
+
+[addresses]
+erc8004_sui = "0x0"
