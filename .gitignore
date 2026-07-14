@@ -3,3 +3,7 @@ traces/*
 .trace
 .coverage*
 Pub.*.toml
+
+# Local secrets
+.env
+.env.*
