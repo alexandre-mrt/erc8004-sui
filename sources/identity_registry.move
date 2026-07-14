@@ -30,7 +30,13 @@ public struct IdentityRegistry has key {
 
 /// Owned object representing an agent's on-chain identity.
 /// Transferred to the registering address upon creation.
-public struct AgentIdentity has key, store {
+///
+/// Deliberately has `key` but NOT `store`: the object can only be moved by
+/// `transfer_agent` below, which keeps `IdentityRegistry.agent_owners` in sync.
+/// With `store`, anyone could `public_transfer` the object and the registry's
+/// owner table — which the reputation and validation registries rely on for
+/// authorization — would silently go stale.
+public struct AgentIdentity has key {
     id: UID,
     /// Unique numeric identifier assigned by the registry
     agent_id: u64,
@@ -69,6 +75,12 @@ public struct AgentWalletSet has copy, drop {
 
 public struct AgentWalletUnset has copy, drop {
     agent_id: u64,
+}
+
+public struct AgentTransferred has copy, drop {
+    agent_id: u64,
+    from: address,
+    to: address,
 }
 
 // === Init ===
@@ -203,6 +215,30 @@ public fun unset_agent_wallet(
     event::emit(AgentWalletUnset {
         agent_id: agent.agent_id,
     });
+}
+
+/// Transfer an agent identity to a new owner and update the registry's owner
+/// table in the same transaction. This is the ONLY way to move an AgentIdentity
+/// (the struct has no `store` ability), so `agent_owners` can never go stale.
+public fun transfer_agent(
+    registry: &mut IdentityRegistry,
+    agent: AgentIdentity,
+    new_owner: address,
+    ctx: &mut TxContext,
+) {
+    let agent_id = agent.agent_id;
+    let sender = ctx.sender();
+
+    assert!(registry.agent_owners.contains(agent_id), EInvalidAgentId);
+    *registry.agent_owners.borrow_mut(agent_id) = new_owner;
+
+    event::emit(AgentTransferred {
+        agent_id,
+        from: sender,
+        to: new_owner,
+    });
+
+    transfer::transfer(agent, new_owner);
 }
 
 // === Public Read Functions ===

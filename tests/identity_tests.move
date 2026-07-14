@@ -306,3 +306,63 @@ fun test_multiple_agents() {
 
     scenario.end();
 }
+
+#[test]
+fun test_transfer_agent_updates_owner_table() {
+    let mut scenario = test_scenario::begin(ADMIN);
+    identity_registry::init_for_testing(scenario.ctx());
+
+    scenario.next_tx(ADMIN);
+    {
+        let mut registry = scenario.take_shared<IdentityRegistry>();
+        identity_registry::register_simple(
+            &mut registry,
+            string::utf8(b"https://example.com/agent.json"),
+            scenario.ctx(),
+        );
+        test_scenario::return_shared(registry);
+    };
+
+    // ADMIN hands the agent over to USER_B
+    scenario.next_tx(ADMIN);
+    {
+        let mut registry = scenario.take_shared<IdentityRegistry>();
+        let agent = scenario.take_from_sender<AgentIdentity>();
+        identity_registry::transfer_agent(&mut registry, agent, USER_B, scenario.ctx());
+        // The owner table follows the object, in the same transaction
+        assert!(identity_registry::get_agent_owner(&registry, 1) == USER_B);
+        test_scenario::return_shared(registry);
+    };
+
+    // USER_B now holds the object and can mutate it
+    scenario.next_tx(USER_B);
+    {
+        let mut agent = scenario.take_from_sender<AgentIdentity>();
+        assert!(identity_registry::agent_id(&agent) == 1);
+        identity_registry::set_agent_uri(
+            &mut agent,
+            string::utf8(b"https://example.com/agent-v2.json"),
+            scenario.ctx(),
+        );
+        assert!(identity_registry::agent_uri(&agent) == string::utf8(b"https://example.com/agent-v2.json"));
+        scenario.return_to_sender(agent);
+    };
+
+    scenario.end();
+}
+
+#[test]
+#[expected_failure(abort_code = erc8004_sui::identity_registry::EInvalidAgentId)]
+fun test_get_agent_owner_unknown_id_fails() {
+    let mut scenario = test_scenario::begin(ADMIN);
+    identity_registry::init_for_testing(scenario.ctx());
+
+    scenario.next_tx(ADMIN);
+    {
+        let registry = scenario.take_shared<IdentityRegistry>();
+        let _owner = identity_registry::get_agent_owner(&registry, 42);
+        test_scenario::return_shared(registry);
+    };
+
+    scenario.end();
+}
